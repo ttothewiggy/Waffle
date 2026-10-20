@@ -36,7 +36,7 @@ Export & backup now has its own navigation item. Delete day moves an entry and i
 
 The **Write** view is one continuous text editor, followed by photos with optional captions (up to 500 characters). **Book** has editable text pages and photo pages at the end. Text saves while typing; page boundaries stay steady while focused and reflow when you leave the field. Page count responds to screen width and writing size. PDF export is still planned.
 
-**Polish with AI** offers Light tidy, Improve flow and Rewrite. Use your confirmed, signed-in account, as for dictation. Review the draft before applying; **Before AI editing** below the document lets you inspect/restore saved originals. The existing `OPENAI_API_KEY` powers both routes; No user-ID approval list is needed; future confirmed accounts can use AI automatically. No new OpenAI key is required. Restart the local server after changing environment variables; redeploy Vercel after pushing these changes. Only the selected day's text is sent for polishing, and only on request. No live journal content is used by automated tests.
+**Polish with AI** offers Spell check, Clean up dictation, Improve flow and Rewrite. All four add paragraphs; the first two preserve wording closely. Prompts and option descriptions are in `lib/ai/prompts.ts`. Use your confirmed, signed-in account, as for dictation. Review the draft before applying; **Before AI editing** below the document lets you inspect/restore saved originals. The existing `OPENAI_API_KEY` powers both routes; No user-ID approval list is needed; future confirmed accounts can use AI automatically. No new OpenAI key is required. Restart the local server after changing environment variables; redeploy Vercel after pushing these changes. Only the selected day's text is sent for polishing, and only on request. No live journal content is used by automated tests.
 
 Backups include inline layouts and original versions (format v2); older v1 backups remain importable.
 
@@ -55,3 +55,7 @@ See [Supabase setup and private-test checklist](docs/cloud-sync.md). Run the che
 ## Signup notifications
 
 Optional owner alerts via Resend are available. Follow [signup notification setup](docs/signup-notifications.md) to deploy and activate the Supabase background job.
+
+Dictation starts when opened after account/recovery checks. Stop transcribes and appends directly to the diary. See [direct dictation and editing modes](docs/direct-dictation.md) for recovery behaviour and testing.
+
+The compact [waffle recorder and Personal words](docs/waffle-recorder-and-personal-words.md) add live microphone feedback and contextual spelling hints. Personal word lists are device-local and sent with AI requests.

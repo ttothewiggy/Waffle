@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+### Personal-word polishing follow-up — 2026-10-21
+
+- Made context-supported personal-name corrections an explicit first step at all four editing strengths, with examples distinguishing names from ordinary words and different people.
+- Added saved vocabulary counts and server acknowledgement to the polish dialog, including a warning for older deployments that do not confirm the references.
+- Added UI tests for account-scoped saved-word transmission, empty lists and old-server feedback. Automated tests verify request handling; real model accuracy still needs testing with the reported sentence.
+
+
+### Waffle recorder and personal words — 2026-10-21
+
+- Replaced the large dictation popup with a compact recorder dock and microphone-driven waffle weave; added reduced-motion and unavailable-meter fallbacks.
+- Moved playback/download/discard and explanatory text into compact disclosures while preserving failure recovery and direct append.
+- Added account-scoped, device-local Personal words settings and context-aware reference hints for transcription and all polishing modes. No blanket text replacements.
+- Kept existing models and editing strengths. No new API keys or database migration.
+- Validation: 99 automated tests, TypeScript, lint, production build and offline generation passed in an isolated copy. Real microphone, model accuracy and browser visual checks remain.
+
+
+### Editing choices and direct dictation — 2026-10-21
+
+- Added Spell check, Clean up dictation, Improve flow and Rewrite, with explicit preservation rules and paragraph breaks at every strength. Prompts live in lib/ai/prompts.ts.
+- Opening dictation starts recording after account and recovery checks. Stop transcribes and appends directly to the diary, without a transcript review step.
+- Kept interrupted/recovered audio, downloads, cancellation and save retries. Recovered drafts are never replaced automatically; closing does not send the recording.
+- No database migration, new environment variables or model changes.
+
+
 ### Signup notifications — 2026-10-07
 
 - Added a private signup notification endpoint using Resend, with a fixed owner inbox, minimal plain-text account details and authenticated requests.

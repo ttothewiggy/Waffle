@@ -1,7 +1,9 @@
+import { MicrophoneMeter } from './level';
 import { MAX_RECORDING_SECONDS, MAX_AUDIO_BYTES, AUDIO_BITS_PER_SECOND } from './limits';
 export type StopReason = 'finished' | 'hidden' | 'interrupted' | 'limit' | 'size';
 export interface RecordedAudio { audio: Blob; seconds: number; reason: StopReason }
 interface Callbacks {
+  level?(value: number | null): void;
   tick(seconds: number): void;
   checkpoint(value: RecordedAudio): void;
   ready(value: RecordedAudio): void;
@@ -9,6 +11,7 @@ interface Callbacks {
 }
 /** Owns microphone/wake-lock lifecycle. Errors do not throw away captured chunks. */
 export class JournalRecorder {
+  private meter: MicrophoneMeter | null = null;
   private recorder: MediaRecorder | null = null;
   private stream: MediaStream | null = null;
   private wake: WakeLockSentinel | null = null;
@@ -68,6 +71,7 @@ export class JournalRecorder {
       document.addEventListener('visibilitychange', this.hidden);
       window.addEventListener('pagehide', this.pageHidden);
       r.start(1000);
+      if (this.callbacks.level) { this.meter = new MicrophoneMeter(); void this.meter.start(mic, this.callbacks.level); }
       void this.lockScreen();
       this.timer = setInterval(() => {
         const seconds = this.elapsed(); this.callbacks.tick(seconds);
@@ -81,6 +85,7 @@ export class JournalRecorder {
   stop(reason: StopReason = 'finished'): Promise<void> {
     if (!this.stopped) {
       this.stopped = true; this.reason = reason;
+      this.meter?.stop();
       if (this.timer) clearInterval(this.timer);
       if (this.wake) void this.wake.release().catch(() => {});
       if (this.recorder?.state === 'recording' || this.recorder?.state === 'paused') {
@@ -98,6 +103,7 @@ export class JournalRecorder {
     this.clean(); this.callbacks.ready(result); this.finish();
   }
   private clean() {
+    this.meter?.stop();
     if (this.timer) clearInterval(this.timer);
     document.removeEventListener('visibilitychange', this.hidden);
     window.removeEventListener('pagehide', this.pageHidden);

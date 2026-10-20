@@ -1940,3 +1940,45 @@ textarea.book-page-editor:focus {
 .sync-review-photos figcaption { font-size: .8rem; }
 .sync-conflict a { display: inline-block; padding: .6rem; text-decoration: underline; }
 @media (max-width: 600px) { .sync-review-comparison { grid-template-columns: minmax(0, 1fr); } .entry-sync-review { padding: .75rem; } }
+
+/* A small woven-waffle recorder, leaving the page in view. */
+.dictation-dock {
+  position: fixed;
+  z-index: 40;
+  inset: auto 16px calc(86px + env(safe-area-inset-bottom)) auto;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 130px);
+  overflow-y: auto;
+  padding: 16px 18px 10px;
+  border: 1px solid #c49a61;
+  border-radius: 22px;
+  color: #3d291c;
+  background: linear-gradient(140deg, #fff4dd, #eddbb9);
+  box-shadow: 0 12px 42px #160d0a45, inset 0 1px #fffaf0;
+}
+.dictation-dock-heading { display: flex; align-items: center; gap: 12px; }
+.dictation-dock-heading > div { flex: 1; min-width: 0; }
+.dictation-dock-heading strong { display: block; font-size: 15px; font-weight: 600; }
+.dictation-day { display: block; margin-top: 3px; font-size: 11px; color: #795f42; }
+.dictation-timer { font-size: 13px; font-variant-numeric: tabular-nums; }
+.dictation-icon { border: 0; background: transparent; min-width: 44px; min-height: 44px; display: grid; place-items: center; border-radius: 50%; }
+.dictation-icon:hover { background: #c5975830; }
+.dictation-dock-main { display: flex; align-items: center; gap: 14px; min-height: 76px; }
+.waffle-wave { width: 100%; min-width: 0; height: 64px; flex: 1; fill: none; stroke: #a66626; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.waffle-wave polyline { stroke: #c0924b; stroke-width: 2; }
+.dictation-finish { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 14px; border: 1px solid #714126; border-radius: 14px; background: #70452c; color: #fff1d6; font-size: 13px; white-space: nowrap; }
+.dictation-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; color: #795f42; border-top: 1px solid #bfa07155; padding-top: 8px; }
+.dictation-info summary { display: grid; place-items: center; min-width: 32px; min-height: 32px; cursor: pointer; list-style: none; }
+.dictation-info summary::-webkit-details-marker { display: none; }
+.dictation-info[open] { flex: 1; }
+.dictation-info p { font-size: 12px; line-height: 1.5; }
+.dictation-hint { font-size: 12px; color: #795f42; margin: 0 0 10px; }
+.dictation-details { margin: 12px 0; font-size: 13px; }
+.dictation-details summary { cursor: pointer; padding: 10px 0; }
+.dictation-dock .dialog-error { font-size: 13px; line-height: 1.5; }
+.personal-words fieldset { border: 1px solid #8d7258; border-radius: 14px; padding: 16px; margin: 16px 0; }
+.personal-words label { display: grid; gap: 6px; margin-bottom: 14px; font-size: 14px; }
+.personal-words input { min-width: 0; width: 100%; padding: 12px; border: 1px solid #bfa98c; border-radius: 8px; background: #fff5e3; color: #38291f; font: inherit; }
+.personal-words-note { font-size: 13px; line-height: 1.5; }
+@media (min-width: 900px) { .dictation-dock { bottom: 28px; right: 28px; } }
+@media (max-width: 360px) { .dictation-dock { padding: 12px; left: 10px; right: 10px; width: auto; } .dictation-dock-main { gap: 6px; } .dictation-finish { padding: 10px; } }

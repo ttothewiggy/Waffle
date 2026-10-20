@@ -1,3 +1,4 @@
+import { validateVocabulary, transcriptionHints } from "../preferences/vocabulary";
 import { authorizeAi, type AiEnvironment } from "../ai/access";
 import { MAX_AUDIO_BYTES } from "./limits";
 export { MAX_AUDIO_BYTES } from "./limits";
@@ -48,6 +49,9 @@ export async function transcribeRequest(
     const data = await new Response(new Blob(chunks), {
       headers: { "content-type": request.headers.get("content-type")! },
     }).formData();
+    let words;
+    try { words = validateVocabulary(data.has('vocabulary') ? JSON.parse(String(data.get('vocabulary'))) : undefined); }
+    catch { return json({ error: 'Personal words are invalid. Check them in Settings.' }, 400); }
     const file = data.get("audio");
     if (!(file instanceof File) || !file.size)
       return json({ error: "No recording received." }, 400);
@@ -70,6 +74,8 @@ export async function transcribeRequest(
     form.set("file", file, `waffle.${extension}`);
     form.set("model", "gpt-4o-mini-transcribe");
     form.set("response_format", "json");
+    const hints = transcriptionHints(words);
+    if (hints) form.set("prompt", hints);
     const response = await fetcher(
       "https://api.openai.com/v1/audio/transcriptions",
       {

@@ -86,7 +86,7 @@ test("local dictation reaches provider with localhost Host despite bind URL", as
   );
 });
 test("AI sends only chosen text with storage disabled; parses message after non-message output", async () => {
-  for (const mode of ["tidy", "flow", "rewrite"]) {
+  for (const mode of ["spellcheck", "tidy", "flow", "rewrite"]) {
     const result = await rewriteRequest(
       request("um a good day", mode),
       env,
@@ -102,7 +102,7 @@ test("AI sends only chosen text with storage disabled; parses message after non-
       },
     );
     assert.equal(result.status, 200);
-    assert.deepEqual(await result.json(), { text: "A good day." });
+    assert.deepEqual(await result.json(), { text: "A good day.", personalWordsUsed: 0 });
   }
 });
 test("AI guards auth, input, cross-origin and incomplete drafts without leaking provider errors", async () => {

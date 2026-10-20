@@ -45,6 +45,7 @@ import { applyDraft } from "@/lib/document/blocks";
 import { appendText, fromText } from "@/lib/document/rich";
 import { pageStyle } from "./PageStyle";
 import BackupDialog from "./BackupDialog";
+import PersonalWords from "./PersonalWords";
 import DictationDialog from "./DictationDialog";
 const parseDay = (key: string) => new Date(`${key}T12:00:00`);
 const format = (key: string, options: Intl.DateTimeFormatOptions) =>
@@ -361,6 +362,7 @@ export default function Journal() {
       )}
       {dictationDay && (
         <DictationDialog
+          key={account?.id || "device"}
           date={dictationDay}
           close={() => setDictationDay(null)}
           append={async (text) => {
@@ -636,6 +638,7 @@ export default function Journal() {
           <section className="settings-view">
             <h1>Settings</h1>
             <AccountSettings flush={flush} reload={load} />
+            <PersonalWords key={account?.id || "device"} accountId={account?.id} />
             <section>
               <h2>Reading</h2>
               <label className="reader-size">

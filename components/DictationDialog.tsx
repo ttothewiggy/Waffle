@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
-import { Mic, Square, X, Download } from 'lucide-react';
+import { Mic, Square, X, Download, Info } from 'lucide-react';
+import WaffleWave from './WaffleWave';
+import { readVocabulary } from '@/lib/preferences/vocabulary';
 import { useJournalAccount } from './CloudAccount';
 import AiAccess, { useAiAccess } from './AiAccess';
 import { aiHeaders } from '@/lib/ai/session';
@@ -14,10 +16,13 @@ export default function DictationDialog({ date, close, append }: {
   const { account } = useJournalAccount();
   const access = useAiAccess();
   const key = `${account?.id || 'device'}:${date}`;
-  const dialog = useRef<HTMLDialogElement>(null), recorder = useRef<JournalRecorder | null>(null);
+  const panel = useRef<HTMLElement>(null), recorder = useRef<JournalRecorder | null>(null);
   const mounted = useRef(true), controller = useRef<AbortController | null>(null);
   const draftId = useRef(''), saving = useRef(Promise.resolve()), discarded = useRef(false), action = useRef(false);
+  const autoStarted = useRef(false), autoSend = useRef(false);
   const recoverySaved = useRef(false), added = useRef(false), closing = useRef(false);
+  const [levels, setLevels] = useState<number[]>(Array(25).fill(0));
+  const [meterAvailable, setMeterAvailable] = useState(true);
   const [phase, setPhase] = useState<Phase>('loading');
   const [audio, setAudio] = useState<Blob | null>(null), [url, setUrl] = useState(''), [seconds, setSeconds] = useState(0);
   const [transcript, setTranscript] = useState(''), [error, setError] = useState(''), [notice, setNotice] = useState('');
@@ -33,11 +38,12 @@ export default function DictationDialog({ date, close, append }: {
     });
   }
   useEffect(() => {
-    mounted.current = true; dialog.current?.showModal();
+    mounted.current = true;
     setSupported(!!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined');
     void recordingDrafts.read(key).then(draft => {
       if (!mounted.current) return;
       if (draft) {
+        autoStarted.current = true;
         recoverySaved.current = true; draftId.current = draft.id; setAudio(draft.audio); setSeconds(draft.seconds); setTranscript(draft.transcript);
         setPhase(draft.transcript ? 'review' : 'recorded');
         setNotice('Recovered your unfinished recording from this device. Play it back before transcribing.');
@@ -62,20 +68,51 @@ export default function DictationDialog({ date, close, append }: {
     };
     window.addEventListener('beforeunload', guard); return () => window.removeEventListener('beforeunload', guard);
   }, [phase, storageError]);
+  // Wait for account verification and recovery lookup; never replace a recovered draft.
+  useEffect(() => {
+    if (phase === 'idle' && supported && access.allowed && !autoStarted.current && !closing.current) {
+      autoStarted.current = true;
+      void start();
+    }
+  }, [phase, supported, access.allowed]);
+  useEffect(() => {
+    if (phase === 'recorded' && autoSend.current && !closing.current && audio && audio.size <= MAX_AUDIO_BYTES) {
+      autoSend.current = false;
+      void transcribe();
+    }
+  }, [phase, audio]);
+  async function saveWords(words: string) {
+    if (!words.trim()) throw new Error('No speech was found. Your recording is still here; retry or record again.');
+    setPhase('adding');
+    if (!added.current) { await append(words.trim()); added.current = true; }
+    discarded.current = true;
+    await saving.current;
+    await recordingDrafts.remove(key, draftId.current);
+    close();
+  }
+  async function retrySave() {
+    if (action.current) return;
+    action.current = true; setError('');
+    try { await saveWords(transcript); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not save your words. Please retry.'); setPhase('review'); }
+    finally { action.current = false; }
+  }
   async function start() {
     if (!access.allowed || action.current) return;
     if (audio && !window.confirm('Replace your previous recording? Download it first if you want to keep it.')) return;
     action.current = true; discarded.current = false; draftId.current = crypto.randomUUID();
     recoverySaved.current = false; added.current = false;
-    setError(''); setNotice(''); setAwake(false); setPhase('starting');
+    setError(''); setNotice(''); setAwake(false); setLevels(Array(25).fill(0)); setMeterAvailable(true); setPhase('starting');
     const retain = (value: RecordedAudio) => persist({ ...value, transcript: '' });
     const r = new JournalRecorder({
+      level: value => { if (mounted.current) { setMeterAvailable(value !== null); if (value !== null) setLevels(old => [...old.slice(1), value]); } },
       tick: value => { if (mounted.current) setSeconds(value); },
       awake: held => { if (mounted.current) setAwake(held); },
       checkpoint: retain,
       ready: value => {
         retain(value);
         if (!mounted.current || discarded.current) return;
+        autoSend.current = !closing.current && ['finished', 'limit', 'size'].includes(value.reason);
         latest.current = { audio: value.audio, seconds: value.seconds, transcript: '' };
         setSeconds(value.seconds); setAudio(value.audio); setPhase(value.audio.size ? 'recorded' : 'idle');
         if (!value.audio.size) setError('No audio was captured. Check microphone access and try again.');
@@ -94,17 +131,26 @@ export default function DictationDialog({ date, close, append }: {
   async function transcribe() {
     if (!audio || !access.allowed || audio.size > MAX_AUDIO_BYTES || action.current) return;
     action.current = true; setError(''); setPhase('sending');
+    let capturedText = '';
     const c = new AbortController(); controller.current = c;
     const timeout = setTimeout(() => c.abort(), 65000);
     try {
       const form = new FormData(); form.set('audio', audio, audio.type.includes('mp4') ? 'waffle.m4a' : 'waffle.webm');
+      form.set('vocabulary', JSON.stringify(readVocabulary(account?.id)));
       const response = await fetch('/api/transcribe', { method: 'POST', headers: await aiHeaders(), body: form, signal: c.signal });
       const result = await response.json().catch(() => ({ error: 'Could not read the transcription response. Your audio is still here.' }));
       if (!response.ok) throw new Error(result.error || 'Transcription failed.');
-      if (typeof result.text !== 'string') throw new Error('No transcript returned.');
-      if (mounted.current) { setTranscript(result.text); setPhase('review'); persist({ audio, seconds, transcript: result.text }); }
+      if (typeof result.text !== 'string' || !result.text.trim()) throw new Error('No transcript returned.');
+      if (c.signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+      capturedText = result.text;
+      if (mounted.current && !closing.current && !c.signal.aborted) {
+        setTranscript(result.text); latest.current = { audio, seconds, transcript: result.text };
+        persist({ audio, seconds, transcript: result.text });
+        await saving.current;
+        if (mounted.current && !closing.current) await saveWords(result.text);
+      }
     } catch (e) {
-      if (mounted.current) { setError(e instanceof Error && e.name !== 'AbortError' ? e.message : 'Transcription timed out or was cancelled. Your recording is saved here; you can retry.'); setPhase('recorded'); }
+      if (mounted.current) { setError(e instanceof Error && e.name !== 'AbortError' ? e.message : 'Transcription timed out or was cancelled. Your recording is saved here; you can retry.'); setPhase(capturedText ? 'review' : 'recorded'); }
     } finally { clearTimeout(timeout); action.current = false; }
   }
   async function dismiss() {
@@ -132,36 +178,40 @@ export default function DictationDialog({ date, close, append }: {
     setAudio(null); setTranscript(''); setNotice(''); setPhase('idle');
     } finally { action.current = false; }
   }
-  return <dialog ref={dialog} className="journal-dialog" aria-labelledby="dictation-title" onCancel={event => { event.preventDefault(); void dismiss(); }}>
-    <div className="dialog-heading"><div><span className="eyebrow">SAY YOUR PIECE</span><h2 id="dictation-title">Have a waffle</h2></div>
-      <button onClick={() => void dismiss()} aria-label="Close dictation" disabled={phase === 'adding'}><X /></button></div>
-    <p>For your entry on {date}. Record up to {MAX_RECORDING_SECONDS / 60} minutes, then review your words.</p>
-    <p className="dialog-note">Unfinished audio is kept on this device until you add the transcript or discard it. It is not synced to other devices. Tapping Transcribe sends audio through Waffle to OpenAI and needs an internet connection.</p>
+  const status = phase === 'loading' ? 'Getting ready…' : phase === 'recording' ? 'Waffling…'
+    : phase === 'starting' ? 'Allow your microphone…' : phase === 'sending' ? 'Putting it into words…'
+    : phase === 'adding' ? 'Saving your words…' : phase === 'review' ? 'Ready to save' : audio ? 'Recording kept' : 'Ready when you are';
+  return <section ref={panel} className="dictation-dock" aria-label="Voice recording" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); void dismiss(); } }}>
+    <div className="dictation-dock-heading">
+      <div><strong role="status">{status}</strong><span className="dictation-day">{date}</span></div>
+      <span className="dictation-timer" aria-label={`${seconds} seconds recorded`}>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>
+      <button className="dictation-icon" onClick={() => void dismiss()} aria-label="Close dictation" title="Close and keep recording for later" disabled={phase === 'adding'}><X size={20} /></button>
+    </div>
+    <div className="dictation-dock-main">
+      <WaffleWave levels={levels} active={phase === 'recording' && meterAvailable} />
+      {phase === 'recording' && <button className="dictation-finish" onClick={() => void recorder.current?.stop()}><Square size={16} fill="currentColor" />Stop and add</button>}
+      {supported && phase === 'idle' && <button className="dictation-finish" disabled={!access.allowed} onClick={() => void start()}><Mic size={18} />Record</button>}
+    </div>
     <AiAccess access={access} close={dismiss} />
-    {!supported && phase !== 'loading' && <p>This browser cannot record audio. Try Chrome or Safari.</p>}
-    <div className="recording-status" role="status">{phase === 'loading' ? 'Checking for an unfinished recording…' : phase === 'recording'
-      ? `Recording · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : phase === 'starting' ? 'Waiting for microphone permission…'
-      : phase === 'sending' ? 'Turning your waffle into words…' : phase === 'review' ? 'Your words, ready to review' : phase === 'adding' ? 'Saving your words…' : audio ? 'Recording ready' : 'Make yourself comfortable.'}</div>
-    {phase === 'recording' && <p role="status" className="dialog-note">{awake ? 'Keeping the screen awake while you record.' : 'Keep Waffle visible. This device could not keep the screen awake; check its screen timeout.'}</p>}
-    {supported && (phase === 'idle' || phase === 'recorded') && <button className="primary" disabled={!access.allowed} onClick={() => void start()}><Mic size={18} />{audio ? 'Record again' : 'Start recording'}</button>}
-    {phase === 'recording' && <button className="primary" onClick={() => void recorder.current?.stop()}><Square size={18} />Stop recording</button>}
-    {url && <><audio className="recording-player" controls src={url} /><a className="secondary" href={url} download={`waffle-${date}.${audio?.type.includes('mp4') ? 'm4a' : 'webm'}`}><Download size={16} /> Download recording</a></>}
-    {audio && audio.size > MAX_AUDIO_BYTES && <p role="alert" className="dialog-error">This recording exceeds the upload limit. Download it to keep it, then make a shorter recording. It has not been discarded.</p>}
-    {phase === 'recorded' && <button className="primary" disabled={!access.allowed || !audio?.size || audio.size > MAX_AUDIO_BYTES} onClick={() => void transcribe()}>Transcribe recording</button>}
+    {!supported && phase !== 'loading' && <p role="alert">Recording isn’t supported in this browser.</p>}
+    {phase === 'recording' && !awake && <p className="dictation-hint">Keep Waffle on screen while recording.</p>}
+    {phase === 'recording' && !meterAvailable && <p className="dictation-hint">Recording is running; the sound display isn’t available.</p>}
+    {phase === 'recorded' && <button className="primary" disabled={!access.allowed || !audio?.size || audio.size > MAX_AUDIO_BYTES} onClick={() => void transcribe()}>Transcribe and add to diary</button>}
+    {phase === 'review' && <button className="primary" disabled={!transcript.trim()} onClick={() => void retrySave()}>Retry adding to diary</button>}
     {phase === 'sending' && <button className="secondary" onClick={() => controller.current?.abort()}>Cancel transcription</button>}
-    {(phase === 'review' || phase === 'adding') && <>
-      <label className="field-label" htmlFor="transcript">Review and edit your transcript</label>
-      <textarea id="transcript" className="transcript" value={transcript} disabled={phase === 'adding'} onChange={event => setTranscript(event.target.value)} />
-      <button className="primary" disabled={!transcript.trim() || phase === 'adding'} onClick={async () => {
-        if (action.current) return; action.current = true; setPhase('adding'); setError('');
-        try { if (!added.current) { await append(transcript.trim()); added.current = true; } discarded.current = true; await saving.current; await recordingDrafts.remove(key, draftId.current); close(); }
-        catch (e) { setError(e instanceof Error ? e.message : 'Could not save your words. Your recording is still here.'); setPhase('review'); }
-        finally { action.current = false; }
-      }}>Add to this day</button><p className="dialog-note">Your existing writing stays; this is added underneath.</p>
-    </>}
-    {audio && (phase === 'recorded' || phase === 'review') && <button className="secondary" onClick={() => void discard().catch(() => setError('Could not remove this recording. Please retry.'))}>Discard recording</button>}
-    {notice && <p className="dialog-note" role="status">{notice}</p>}
+    {audio && audio.size > MAX_AUDIO_BYTES && <p role="alert" className="dialog-error">Too large to upload. Download your recording below, then try a shorter one.</p>}
+    {(phase === 'recorded' || phase === 'review') && url && <details className="dictation-details">
+      <summary>Recording & recovery</summary>
+      <audio className="recording-player" controls src={url} />
+      <div className="dialog-actions"><a className="secondary" href={url} download={`waffle-${date}.${audio?.type.includes('mp4') ? 'm4a' : 'webm'}`}><Download size={16} />Download</a>
+      {phase === 'recorded' && <button className="secondary" disabled={!access.allowed} onClick={() => void start()}>Record again</button>}
+      <button className="secondary" onClick={() => void discard().catch(() => setError('Could not remove this recording. Please retry.'))}>Discard recording</button></div>
+      {notice && <p>{notice}</p>}
+    </details>}
     {storageError && <p className="dialog-error" role="alert">{storageError}</p>}
     {error && <p className="dialog-error" role="alert">{error}</p>}
-  </dialog>;
+    <div className="dictation-footer"><span>Stop → transcribe → saved</span><details className="dictation-info"><summary aria-label="About recording"><Info size={16} /></summary>
+      <p>Up to {MAX_RECORDING_SECONDS / 60} minutes. Stop sends audio and your saved personal words to OpenAI, then adds text to this day. Closing keeps unfinished audio on this device. Recovery audio isn’t synced.</p>
+    </details></div>
+  </section>;
 }
