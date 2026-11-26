@@ -2,10 +2,6 @@
 
 A mobile-first journal built with Next.js, React and TypeScript, with device-local writing and optional Supabase account sync.
 
-## Your editable project
-
-This copy lives at `/Users/alexevans/Projects/Waffle`. Open this folder in your editor. Work here going forward; the original copy in the ChatGPT project directory is separate and will not automatically receive edits. Git history is preserved.
-
 ## Run
 
 Node 20.9+; `npm ci`, then `npm run dev`. Open the Local URL printed in the terminal (http://localhost:3001). The development server uses polling to avoid macOS file-watcher limits. For a production preview, run `npm run build` then `npm start`. `npm run build` produces a Next.js server deployment plus a generated offline worker. Vercel must use the Next.js preset and its default output directory, not `out/`. `npm test` checks persistence; `npm run typecheck` checks types.
